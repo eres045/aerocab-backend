@@ -8,3 +8,5 @@ CREATE TABLE IF NOT EXISTS public.aerocab_store (
 -- Enable Row Level Security so anon/public keys cannot access backend state.
 -- Backend connects with service_role key (bypasses RLS safely on server).
 ALTER TABLE public.aerocab_store ENABLE ROW LEVEL SECURITY;
+
+GRANT ALL PRIVILEGES ON TABLE public.aerocab_store TO service_role;
