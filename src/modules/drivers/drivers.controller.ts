@@ -117,3 +117,89 @@ export function reviewDriverKycAdmin(req: Request, res: Response) {
   db.save();
   res.json({ ok: true, driver });
 }
+
+const KYC_BUCKET = 'driver-kyc';
+
+export async function uploadDriverKycDocument(req: Request, res: Response) {
+  const driver = db.data.drivers.find((d) => d.id === req.auth?.sub);
+  if (!driver) {
+    res.status(404).json({ error: 'Driver not found' });
+    return;
+  }
+
+  const supabase = db.getSupabaseClient();
+  if (!supabase) {
+    res.status(503).json({ error: 'Supabase Storage is not configured on this server' });
+    return;
+  }
+
+  const { docType, fileName, contentType, base64Data } = req.body as {
+    docType: string;
+    fileName: string;
+    contentType: string;
+    base64Data: string;
+  };
+
+  const cleanBase64 = base64Data.includes(',') ? base64Data.split(',')[1] : base64Data;
+  const buffer = Buffer.from(cleanBase64, 'base64');
+  if (buffer.length > 5 * 1024 * 1024) {
+    res.status(400).json({ error: 'File exceeds 5 MB limit' });
+    return;
+  }
+
+  const ext = fileName.includes('.') ? fileName.split('.').pop()!.replace(/[^a-zA-Z0-9]/g, '') : 'bin';
+  const slug = docType.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  const storagePath = `${driver.id}/${slug}-${Date.now()}.${ext}`;
+
+  const { error } = await supabase.storage
+    .from(KYC_BUCKET)
+    .upload(storagePath, buffer, { contentType, upsert: true });
+
+  if (error) {
+    res.status(500).json({ error: `Storage upload failed: ${error.message}` });
+    return;
+  }
+
+  const meta = {
+    docType,
+    fileName,
+    storagePath,
+    contentType,
+    uploadedAt: new Date().toISOString(),
+  };
+  driver.kycDocuments = { ...(driver.kycDocuments ?? {}), [docType]: meta };
+  driver.kycStatus = 'pending';
+  db.save();
+
+  res.status(201).json({ ok: true, document: meta, kycDocuments: driver.kycDocuments });
+}
+
+export async function getDriverKycDocumentsAdmin(req: Request, res: Response) {
+  const driver = db.data.drivers.find((d) => d.id === req.params.id);
+  if (!driver) {
+    res.status(404).json({ error: 'Driver not found' });
+    return;
+  }
+
+  const docs = driver.kycDocuments ?? {};
+  const supabase = db.getSupabaseClient();
+  const result: Record<string, { docType: string; fileName: string; uploadedAt: string; signedUrl: string | null }> = {};
+
+  for (const [key, meta] of Object.entries(docs)) {
+    let signedUrl: string | null = null;
+    if (supabase) {
+      const { data } = await supabase.storage
+        .from(KYC_BUCKET)
+        .createSignedUrl(meta.storagePath, 3600);
+      signedUrl = data?.signedUrl ?? null;
+    }
+    result[key] = {
+      docType: meta.docType,
+      fileName: meta.fileName,
+      uploadedAt: meta.uploadedAt,
+      signedUrl,
+    };
+  }
+
+  res.json({ ok: true, documents: result });
+}

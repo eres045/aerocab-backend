@@ -150,6 +150,10 @@ class HybridStore {
     }
   }
 
+  public getSupabaseClient(): SupabaseClient | null {
+    return this.supabase;
+  }
+
   public save(): void {
     if (this.supabase) {
       void this.syncToSupabase();

@@ -4,15 +4,18 @@ import { validateBody } from '../../middleware/validate';
 import {
   createDriverAdmin,
   getDriverActiveRide,
+  getDriverKycDocumentsAdmin,
   listDriversAdmin,
   reviewDriverKycAdmin,
   trackDriver,
   updateDriverLocation,
+  uploadDriverKycDocument,
 } from './drivers.controller';
 import {
   createDriverSchema,
   driverLocationSchema,
   kycActionSchema,
+  kycUploadSchema,
 } from './drivers.schema';
 
 const router = Router();
@@ -23,6 +26,12 @@ router.post(
   validateBody(driverLocationSchema),
   updateDriverLocation
 );
+router.post(
+  '/driver/kyc/upload',
+  requireAuth(['driver']),
+  validateBody(kycUploadSchema),
+  uploadDriverKycDocument
+);
 router.get('/driver/ride/active', requireAuth(['driver']), getDriverActiveRide);
 router.get('/driver/track', trackDriver);
 
@@ -32,6 +41,11 @@ router.post(
   requireAuth(['admin']),
   validateBody(createDriverSchema),
   createDriverAdmin
+);
+router.get(
+  '/admin/drivers/:id/kyc/documents',
+  requireAuth(['admin']),
+  getDriverKycDocumentsAdmin
 );
 router.patch(
   '/admin/drivers/:id/kyc',

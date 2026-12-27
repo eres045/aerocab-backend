@@ -2,6 +2,14 @@ import { VehicleType } from './ride';
 
 export type DriverStatus = 'Online' | 'On Trip' | 'Offline' | 'Pending KYC';
 
+export interface KycDocumentMeta {
+  docType: string;
+  fileName: string;
+  storagePath: string;
+  contentType: string;
+  uploadedAt: string;
+}
+
 export interface Driver {
   id: string;
   name: string;
@@ -10,6 +18,7 @@ export interface Driver {
   status: DriverStatus;
   kycStatus: 'pending' | 'approved' | 'rejected';
   kycReason?: string;
+  kycDocuments?: Record<string, KycDocumentMeta>;
   vehicleType: VehicleType;
   plateNumber: string;
   rating: number;
