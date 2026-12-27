@@ -1,3 +1,4 @@
+import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import fs from 'fs';
 import path from 'path';
 import { env } from '../config/env';
@@ -38,6 +39,18 @@ const DEFAULT_SETTINGS: PlatformSettings = {
   },
 };
 
+const COLLECTION_KEYS: (keyof DatabaseSchema)[] = [
+  'users',
+  'drivers',
+  'vehicles',
+  'rides',
+  'transactions',
+  'promos',
+  'tickets',
+  'otps',
+  'settings',
+];
+
 function createEmptyDb(): DatabaseSchema {
   return {
     users: [],
@@ -52,16 +65,24 @@ function createEmptyDb(): DatabaseSchema {
   };
 }
 
-class JsonStore {
+class HybridStore {
   private filePath: string;
+  private supabase: SupabaseClient | null = null;
+  public mode: 'supabase' | 'json' = 'json';
   public data: DatabaseSchema;
 
   constructor(filePath: string) {
     this.filePath = path.resolve(filePath);
-    this.data = this.load();
+    if (env.SUPABASE_URL && env.SUPABASE_SERVICE_ROLE_KEY) {
+      this.supabase = createClient(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY, {
+        auth: { persistSession: false, autoRefreshToken: false },
+      });
+      this.mode = 'supabase';
+    }
+    this.data = this.loadLocal();
   }
 
-  private load(): DatabaseSchema {
+  private loadLocal(): DatabaseSchema {
     try {
       if (fs.existsSync(this.filePath)) {
         const raw = fs.readFileSync(this.filePath, 'utf8');
@@ -73,12 +94,67 @@ class JsonStore {
         };
       }
     } catch (err) {
-      console.warn('[db] Could not read store file, starting fresh:', err);
+      console.warn('[db] Local load failed, starting fresh:', err);
     }
     return createEmptyDb();
   }
 
+  public async init(): Promise<void> {
+    if (!this.supabase) {
+      console.log('[db] Running with local JSON store');
+      return;
+    }
+
+    const { data: rows, error } = await this.supabase
+      .from('aerocab_store')
+      .select('key, data');
+
+    if (error) {
+      console.error('[db] Supabase init error:', error.message);
+      throw error;
+    }
+
+    if (rows && rows.length > 0) {
+      const next = createEmptyDb();
+      for (const row of rows) {
+        const key = row.key as keyof DatabaseSchema;
+        if (COLLECTION_KEYS.includes(key)) {
+          if (key === 'settings') {
+            next.settings = { ...DEFAULT_SETTINGS, ...(row.data as Partial<PlatformSettings>) };
+          } else {
+            (next as unknown as Record<string, unknown>)[key] = row.data;
+          }
+        }
+      }
+      this.data = next;
+      console.log(`[db] Hydrated ${rows.length} collections from Supabase PostgreSQL`);
+    } else {
+      await this.syncToSupabase();
+      console.log('[db] Seeded empty collections into Supabase PostgreSQL');
+    }
+  }
+
+  private async syncToSupabase(): Promise<void> {
+    if (!this.supabase) return;
+    const now = new Date().toISOString();
+    const payload = COLLECTION_KEYS.map((key) => ({
+      key,
+      data: this.data[key],
+      updated_at: now,
+    }));
+    const { error } = await this.supabase
+      .from('aerocab_store')
+      .upsert(payload, { onConflict: 'key' });
+    if (error) {
+      console.error('[db] Supabase sync error:', error.message);
+    }
+  }
+
   public save(): void {
+    if (this.supabase) {
+      void this.syncToSupabase();
+      return;
+    }
     const dir = path.dirname(this.filePath);
     if (!fs.existsSync(dir)) fs.mkdirSync(dir, { recursive: true });
     const tmp = `${this.filePath}.tmp`;
@@ -87,4 +163,4 @@ class JsonStore {
   }
 }
 
-export const db = new JsonStore(env.DATA_FILE);
+export const db = new HybridStore(env.DATA_FILE);

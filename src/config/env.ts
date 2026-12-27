@@ -17,4 +17,6 @@ export const env = {
     .filter(Boolean),
   OTP_DEV_ECHO: process.env.OTP_DEV_ECHO !== 'false',
   DATA_FILE: process.env.DATA_FILE || './data/aerocab-db.json',
+  SUPABASE_URL: (process.env.SUPABASE_URL || '').trim(),
+  SUPABASE_SERVICE_ROLE_KEY: (process.env.SUPABASE_SERVICE_ROLE_KEY || '').trim(),
 };

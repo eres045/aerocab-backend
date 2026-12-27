@@ -7,6 +7,7 @@ router.get('/health', (_req, res) => {
   res.json({
     ok: true,
     service: 'aerocab-backend',
+    database: db.mode,
     uptimeSec: Math.round(process.uptime()),
     timestamp: new Date().toISOString(),
     counts: {
