@@ -1,0 +1,19 @@
+services:
+  - type: web
+    name: aerocab-backend
+    runtime: node
+    plan: free
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: JWT_SECRET
+        generateValue: true
+      - key: ADMIN_EMAIL
+        value: admin@aerocab.app
+      - key: CORS_ORIGINS
+        value: https://aerocab-admin-dashboard.onrender.com
+      - key: OTP_DEV_ECHO
+        value: "false"
