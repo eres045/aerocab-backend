@@ -95,3 +95,54 @@ export function cancelRide(req: Request, res: Response) {
   getIO()?.to(`ride:${ride.id}`).emit('ride:status', ride);
   res.json({ ok: true, ride });
 }
+
+export function rateRide(req: Request, res: Response) {
+  const { rideId, stars, note } = req.body as {
+    rideId: string;
+    stars: number;
+    note?: string;
+  };
+  const ride = db.data.rides.find((r) => r.id === rideId);
+  if (!ride) {
+    res.status(404).json({ error: 'Ride not found' });
+    return;
+  }
+  if (ride.riderId !== req.auth?.sub && req.auth?.role !== 'admin') {
+    res.status(403).json({ error: 'Not authorized to rate this ride' });
+    return;
+  }
+  if (ride.status !== 'Completed') {
+    res.status(400).json({ error: 'Only completed rides can be rated' });
+    return;
+  }
+  const cleanStars = Math.round(Number(stars));
+  if (!Number.isFinite(cleanStars) || cleanStars < 1 || cleanStars > 5) {
+    res.status(400).json({ error: 'Rating must be between 1 and 5' });
+    return;
+  }
+
+  ride.driverRating = cleanStars;
+  ride.ratingNote = typeof note === 'string' ? note.trim().slice(0, 240) : '';
+  ride.ratedAt = new Date().toISOString();
+  ride.updatedAt = ride.ratedAt;
+
+  let driverAverage: number | null = null;
+  if (ride.driverId) {
+    const driver = db.data.drivers.find((d) => d.id === ride.driverId);
+    if (driver) {
+      const ratedRides = db.data.rides.filter(
+        (r) => r.driverId === driver.id && typeof r.driverRating === 'number'
+      );
+      if (ratedRides.length > 0) {
+        const sum = ratedRides.reduce((acc, r) => acc + (r.driverRating ?? 0), 0);
+        driver.rating = Number((sum / ratedRides.length).toFixed(1));
+        driverAverage = driver.rating;
+      }
+    }
+  }
+
+  db.save();
+  getIO()?.to('admins').emit('ride:status', ride);
+  getIO()?.to(`ride:${ride.id}`).emit('ride:status', ride);
+  res.json({ ok: true, ride, driverRating: driverAverage });
+}

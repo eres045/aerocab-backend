@@ -24,6 +24,10 @@ export interface Ride {
   promoCode?: string;
   discount: number;
   status: RideStatus;
+  riderRating?: number;
+  driverRating?: number;
+  ratingNote?: string;
+  ratedAt?: string;
   createdAt: string;
   updatedAt: string;
 }

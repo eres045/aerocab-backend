@@ -82,6 +82,7 @@ export function createBooking(req: Request, res: Response) {
     promoCode: body.promoCode,
     discount,
     status: 'Pending',
+    riderRating: user?.rating ?? 5.0,
     createdAt: now,
     updatedAt: now,
   };
